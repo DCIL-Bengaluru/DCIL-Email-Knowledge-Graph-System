@@ -1,0 +1,2282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DCIL Mail KG — Conversation</title>
+
+<!-- Distinctive type pairing: Fraunces for display warmth, Geist for clean body text -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..700&family=Geist:wght@300..600&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+
+<style>
+  /* ── Design tokens ─────────────────────────────────────── */
+  :root {
+    --bg:           #fafaf7;
+    --surface:      #ffffff;
+    --surface-2:    #f5f4ef;
+    --border:       #e8e6df;
+    --border-soft:  #f0eee7;
+    --ink:          #1a1a1a;
+    --ink-2:        #404040;
+    --muted:        #6b6b6b;
+    --muted-2:      #9c9c9c;
+    --accent:       #1f4d8f;     /* deep ocean blue, not generic AI purple */
+    --accent-soft:  #e8eef7;
+    --accent-ink:   #143055;
+    --user-bubble:  #1a1a1a;
+    --shadow-sm:    0 1px 2px rgba(20, 20, 20, 0.04);
+    --shadow-md:    0 4px 16px rgba(20, 20, 20, 0.06);
+    --shadow-lg:    0 12px 40px rgba(20, 20, 20, 0.08);
+    --radius:       14px;
+    --radius-sm:    10px;
+    --radius-lg:    20px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0; padding: 0;
+    font-family: 'Geist', -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    height: 100%;
+    overflow: hidden;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+  input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+
+  /* ── App shell ────────────────────────────────────────── */
+  .app {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    height: 100vh;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--surface-2);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 24px 18px;
+    gap: 24px;
+    overflow-y: auto;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 4px 6px 18px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .brand-mark {
+    font-family: 'Fraunces', serif;
+    font-weight: 500;
+    font-size: 26px;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .brand-mark em {
+    font-style: italic;
+    color: var(--accent);
+    font-weight: 400;
+  }
+  .brand-tag {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    color: var(--muted-2);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-left: auto;
+  }
+
+  .sidebar-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sidebar-section-label {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted-2);
+    padding: 0 6px;
+  }
+
+  /* Project list items */
+  /* Wrapper around each project: holds the main select-button and a
+     small delete-button that fades in on hover. The wrapper is
+     position:relative so the delete-button can overlay in the corner
+     without disturbing layout. */
+  .project-item-row {
+    position: relative;
+    display: block;
+  }
+  .project-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    /* Reserve space on the right for the delete button so the project
+       name doesn't clip into it on hover. */
+    padding-right: 32px;
+    border-radius: var(--radius-sm);
+    transition: all 0.15s ease;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+  .project-item:hover {
+    background: var(--border-soft);
+    color: var(--ink);
+  }
+  .project-item.active {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 500;
+  }
+  .project-item .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted-2);
+    flex-shrink: 0;
+  }
+  .project-item.active .dot { background: var(--accent); }
+  .project-item.ready .dot { background: #1f8f4d; }
+
+  /* Delete button overlay — invisible until the row is hovered, then
+     fades in. Positioned in the right edge of the row, vertically
+     centered. Uses a subtle dim-red on hover to communicate the
+     destructive action without screaming. */
+  .project-delete {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px; height: 22px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--muted-2);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s, background 0.15s, color 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .project-item-row:hover .project-delete {
+    opacity: 1;
+  }
+  .project-delete:hover {
+    background: #f4d8d8;
+    color: #8a3a3a;
+  }
+  .project-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .project-status {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    color: var(--muted-2);
+    flex-shrink: 0;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  .user-avatar {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Fraunces', serif;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .signout-btn {
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+    transition: all 0.15s;
+  }
+  .signout-btn:hover { background: var(--border-soft); color: var(--ink); }
+
+  /* ── Main panel ─────────────────────────────────────── */
+  .main {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .main-header {
+    padding: 22px 36px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    background: var(--bg);
+  }
+  .main-title {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .main-meta {
+    font-family: 'Geist Mono', monospace;
+    font-size: 11px;
+    color: var(--muted-2);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Empty / welcome state ──────────────────────────── */
+  .welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    text-align: center;
+    overflow-y: auto;
+  }
+  .welcome-mark {
+    font-family: 'Fraunces', serif;
+    font-size: 56px;
+    line-height: 1;
+    font-weight: 300;
+    color: var(--ink);
+    letter-spacing: -0.03em;
+    margin-bottom: 10px;
+  }
+  .welcome-mark em {
+    font-style: italic;
+    color: var(--accent);
+    font-weight: 400;
+  }
+  .welcome-sub {
+    font-size: 15px;
+    color: var(--muted);
+    max-width: 480px;
+    line-height: 1.55;
+    margin-bottom: 36px;
+  }
+
+  /* Suggested-question chips */
+  .suggestions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    max-width: 640px;
+  }
+  .suggestion {
+    text-align: left;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.4;
+    transition: all 0.15s ease;
+    box-shadow: var(--shadow-sm);
+  }
+  .suggestion:hover {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+  }
+  .suggestion .icon {
+    font-family: 'Fraunces', serif;
+    color: var(--accent);
+    font-style: italic;
+    margin-right: 6px;
+  }
+
+  /* ── Chat area ──────────────────────────────────────── */
+  .chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px 0 16px;
+  }
+  .chat-inner {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    animation: msgIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg-role {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted-2);
+  }
+  .msg-user .msg-role { color: var(--ink); }
+
+  .msg-bubble {
+    padding: 14px 18px;
+    border-radius: var(--radius);
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+  .msg-user .msg-bubble {
+    background: var(--ink);
+    color: #f5f5f5;
+    align-self: flex-start;
+    border-radius: 14px 14px 14px 4px;
+  }
+  .msg-assistant .msg-bubble {
+    background: transparent;
+    padding: 0;
+  }
+  .msg-bubble strong { font-weight: 600; }
+  .msg-bubble em { font-style: italic; }
+  .msg-bubble code {
+    font-family: 'Geist Mono', monospace;
+    background: var(--surface-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 0.9em;
+  }
+  .msg-bubble ul, .msg-bubble ol { margin: 8px 0; padding-left: 22px; }
+  .msg-bubble li { margin: 4px 0; }
+  .msg-bubble p { margin: 0 0 10px; }
+  .msg-bubble p:last-child { margin-bottom: 0; }
+
+  /* Cursor while streaming */
+  .streaming-cursor {
+    display: inline-block;
+    width: 7px;
+    height: 16px;
+    background: var(--accent);
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    animation: blink 1s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Source cards */
+  .sources {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sources-header {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted-2);
+    margin-bottom: 4px;
+  }
+  .source-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .source-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+  .source-summary {
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    user-select: none;
+  }
+  .source-tag {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    text-transform: lowercase;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+  .source-tag.feedback { background: #fef3e8; color: #8a4f1f; }
+  .source-tag.update   { background: var(--accent-soft); color: var(--accent-ink); }
+  /* Attachment doc-type tags. We use neutral gray-blues so attachment
+     cards visually contrast with the email-type pill colors above. */
+  .source-tag.attachment,
+  .source-tag.pdf,
+  .source-tag.docx,
+  .source-tag.xlsx {
+    background: #ecf0f3; color: #3a4a5a;
+  }
+  /* Image source tag — distinct warm tone so image cards are
+     instantly recognisable in a stack of mixed sources. */
+  .source-tag.image {
+    background: #f3ecf0; color: #5a3a4a;
+  }
+  /* Project-document tag — green tone to set it apart from email
+     attachments (blue-grey). Reads as "project-level reference"
+     at a glance. */
+  .source-tag.project-doc {
+    background: #e7f0e9; color: #355a3d;
+  }
+  /* Project-doc-image tag — slightly warmer green to communicate
+     "this is a figure FROM a spec, not the spec itself". Same family
+     as project-doc but with a hint of olive so the two are visually
+     distinct in a stack. */
+  .source-tag.project-doc-image {
+    background: #e9efd9; color: #4a5a2d;
+  }
+
+  /* Small "email"/"attachment" kind label inside the card row. Helps
+     users tell at a glance what they're looking at when both kinds
+     appear in the same answer. */
+  .source-kind {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted-2);
+    flex-shrink: 0;
+  }
+
+  /* Visual differentiator: a thin left border on each non-email
+     source card so they're scannable in a stack of mixed sources. */
+  .source-card-attachment {
+    border-left: 3px solid #6b7d92;
+  }
+  .source-card-image {
+    border-left: 3px solid #92687d;
+  }
+  .source-card-project-doc {
+    border-left: 3px solid #5a8a6a;
+  }
+  .source-card-project-doc-image {
+    /* Green like project-doc but with a yellow shift — same family,
+       different brightness so they distinguish from each other. */
+    border-left: 3px solid #7a9456;
+  }
+
+  /* Image thumbnail — sized to fit comfortably inside the source card
+     without dominating it. The wrapper holds either the loading
+     skeleton, the eventual <img>, or an error message. */
+  .image-thumb-wrap {
+    margin-top: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100px;
+    max-height: 320px;
+  }
+
+  /* Email-body inline images — when an email body is rendered inside
+     a source card and contains "Fig N:" captions, the matching images
+     get spliced in directly. They share styling with image-thumb-wrap
+     but with tighter spacing because they live INSIDE prose. */
+  .inline-body-image {
+    margin: 8px 0 12px 0;
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 80px;
+    max-height: 280px;
+  }
+  .inline-body-image img {
+    max-width: 100%;
+    max-height: 280px;
+    display: block;
+    object-fit: contain;
+  }
+  /* Each text segment inside a multipart email body. Preserves
+     whitespace so "From:" headers and indented blockquotes look right. */
+  .email-body-segment {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .image-thumb-skeleton, .image-thumb-error {
+    padding: 16px;
+    font-size: 12px;
+    color: var(--muted-2);
+    font-family: 'Geist Mono', monospace;
+  }
+  .image-thumb-error { color: #8a4f4f; }
+  .image-thumb-link {
+    display: block;
+    line-height: 0;            /* kill the descender gap below <img> */
+    cursor: zoom-in;
+  }
+  .image-thumb {
+    max-width: 100%;
+    max-height: 320px;
+    width: auto;
+    height: auto;
+    display: block;
+    object-fit: contain;
+    transition: opacity 0.15s;
+  }
+  .image-thumb:hover { opacity: 0.9; }
+
+  /* The Download link/button — uses our ink color so it reads as an
+     action, with a hover bump to the accent. */
+  .att-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    padding: 7px 12px;
+    background: var(--ink);
+    color: #fff;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background 0.15s;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .att-download:hover { background: var(--accent); }
+  .att-download svg { flex-shrink: 0; }
+  .source-subject {
+    flex: 1;
+    color: var(--ink);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .source-date {
+    font-family: 'Geist Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .source-toggle {
+    color: var(--muted-2);
+    font-size: 12px;
+    transition: transform 0.2s;
+  }
+  .source-card.open .source-toggle { transform: rotate(180deg); }
+  .source-detail {
+    border-top: 1px solid var(--border-soft);
+    padding: 12px 14px;
+    background: var(--surface-2);
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    display: none;
+  }
+  .source-card.open .source-detail { display: block; }
+  .source-meta {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    font-family: 'Geist Mono', monospace;
+  }
+  /* Full email body inside an expanded source card.
+     Preserve the linebreaks the email had (whitespace: pre-wrap) and cap
+     the height so very long replies don't push the chat off-screen. */
+  .source-body {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .source-body::-webkit-scrollbar { width: 6px; }
+  .source-body::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 3px;
+  }
+
+  /* Copy button on assistant messages */
+  .msg-actions {
+    display: flex;
+    gap: 6px;
+    opacity: 0;
+    transition: opacity 0.15s;
+    margin-top: 4px;
+  }
+  .msg-assistant:hover .msg-actions { opacity: 1; }
+  .msg-action {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all 0.15s;
+  }
+  .msg-action:hover { background: var(--surface-2); color: var(--ink); }
+
+  /* Loading dots */
+  .typing-indicator {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .typing-indicator span {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted-2);
+    animation: typing 1.2s ease infinite;
+  }
+  .typing-indicator span:nth-child(2) { animation-delay: 0.15s; }
+  .typing-indicator span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes typing {
+    0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
+  }
+
+  /* ── Composer ───────────────────────────────────────── */
+  .composer-wrap {
+    padding: 12px 36px 28px;
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  .composer-inner {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .composer {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px 12px 18px;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    box-shadow: var(--shadow-md);
+    transition: border-color 0.15s;
+  }
+  .composer:focus-within {
+    border-color: var(--accent);
+  }
+  .composer textarea {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    resize: none;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink);
+    max-height: 200px;
+    min-height: 24px;
+    padding: 6px 0;
+  }
+  .composer textarea::placeholder { color: var(--muted-2); }
+  .send-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .send-btn:hover { background: var(--accent); }
+  .send-btn:disabled {
+    background: var(--border);
+    color: var(--muted-2);
+    cursor: not-allowed;
+  }
+  .send-btn svg { width: 16px; height: 16px; }
+
+  /* Image attach button */
+  .attach-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .attach-btn:hover { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+
+  /* Image preview strip above composer */
+  .image-preview-strip {
+    display: flex;
+    gap: 8px;
+    padding: 8px 14px 4px 14px;
+    flex-wrap: wrap;
+  }
+  .image-preview-item {
+    position: relative;
+    width: 64px; height: 64px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .image-preview-item img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  .image-preview-remove {
+    position: absolute;
+    top: 2px; right: 2px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.6);
+    color: white;
+    font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .image-preview-remove:hover { background: rgba(220,50,50,0.8); }
+
+  /* User message image thumbnails */
+  .user-images {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .user-images img {
+    width: 80px; height: 80px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .composer-hint {
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    color: var(--muted-2);
+    text-align: center;
+    margin-top: 10px;
+    letter-spacing: 0.04em;
+  }
+  .composer-hint kbd {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10px;
+  }
+
+  /* ── Login screen ───────────────────────────────────── */
+  .login-shell {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    background-image:
+      radial-gradient(circle at 25% 30%, rgba(31, 77, 143, 0.04) 0%, transparent 50%),
+      radial-gradient(circle at 75% 70%, rgba(31, 77, 143, 0.03) 0%, transparent 50%);
+  }
+  .login-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 40px 44px;
+    width: 100%;
+    max-width: 400px;
+    box-shadow: var(--shadow-lg);
+  }
+  .login-mark {
+    font-family: 'Fraunces', serif;
+    font-size: 36px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 6px;
+    line-height: 1;
+  }
+  .login-mark em { color: var(--accent); font-style: italic; }
+  .login-sub {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 32px;
+  }
+  .login-field {
+    margin-bottom: 14px;
+  }
+  .login-label {
+    display: block;
+    font-family: 'Geist Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .login-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    font-size: 14px;
+    transition: border-color 0.15s;
+  }
+  .login-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+  .login-btn {
+    width: 100%;
+    padding: 12px;
+    background: var(--ink);
+    color: white;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 0.15s;
+    margin-top: 12px;
+  }
+  .login-btn:hover { background: var(--accent); }
+  .login-btn:disabled { background: var(--border); cursor: not-allowed; }
+  .login-error {
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: #fff0f0;
+    border: 1px solid #ffd5d5;
+    border-radius: var(--radius-sm);
+    color: #8a1f1f;
+    font-size: 13px;
+  }
+
+  /* ── Empty project state ───────────────────────────── */
+  .no-projects {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .no-projects-icon {
+    font-family: 'Fraunces', serif;
+    font-size: 48px;
+    color: var(--accent);
+    font-style: italic;
+    margin-bottom: 12px;
+  }
+
+  /* Hidden helper */
+  .hidden { display: none !important; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .main-header, .composer-wrap, .chat-inner, .welcome { padding-left: 20px; padding-right: 20px; }
+    .suggestions { grid-template-columns: 1fr; }
+  }
+
+  /* Custom scrollbar */
+  .sidebar::-webkit-scrollbar, .chat-scroll::-webkit-scrollbar { width: 8px; }
+  .sidebar::-webkit-scrollbar-track, .chat-scroll::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb, .chat-scroll::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+  }
+  .sidebar::-webkit-scrollbar-thumb:hover, .chat-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-2);
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════
+     Login screen
+     ══════════════════════════════════════════════════════════ -->
+<div id="loginShell" class="login-shell">
+  <form class="login-card" id="loginForm" onsubmit="return false;">
+    <div class="login-mark">DCIL <em>Mail KG</em></div>
+    <div class="login-sub">Sign in to continue your conversation.</div>
+
+    <div class="login-field">
+      <label class="login-label" for="username">Username</label>
+      <input class="login-input" id="username" type="text" autocomplete="username" autofocus>
+    </div>
+    <div class="login-field">
+      <label class="login-label" for="password">Password</label>
+      <input class="login-input" id="password" type="password" autocomplete="current-password">
+    </div>
+    <button class="login-btn" id="loginBtn" type="submit">Sign in</button>
+    <div id="loginError" class="login-error hidden"></div>
+  </form>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     Main app
+     ══════════════════════════════════════════════════════════ -->
+<div id="app" class="app hidden">
+
+  <!-- ─── Sidebar ─── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">DCIL <em>Mail KG</em></span>
+      <span class="brand-tag">v3.1</span>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-label">Projects</div>
+      <div id="projectList"></div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="user-avatar" id="userAvatar">?</div>
+        <span id="userName">—</span>
+      </div>
+      <button class="signout-btn" onclick="signOut()">Sign out</button>
+    </div>
+  </aside>
+
+  <!-- ─── Main panel ─── -->
+  <main class="main">
+    <header class="main-header">
+      <div class="main-title" id="mainTitle">Conversation</div>
+      <div class="main-meta" id="mainMeta"></div>
+    </header>
+
+    <!-- Welcome / empty state shown when no messages yet -->
+    <div id="welcomeView" class="welcome">
+      <div class="welcome-mark">Ask <em>anything.</em></div>
+      <div class="welcome-sub">
+        Conversations grounded in your project's emails and attachments.
+        Pick a question below to begin, or type your own.
+      </div>
+      <div class="suggestions" id="suggestionList"></div>
+    </div>
+
+    <!-- No projects yet -->
+    <div id="noProjectsView" class="no-projects hidden">
+      <div class="no-projects-icon">∅</div>
+      <div style="font-size:15px;color:var(--ink-2);margin-bottom:6px;">
+        No projects available for this account.
+      </div>
+      <div style="font-size:13px;color:var(--muted);max-width:380px;line-height:1.5;">
+        You can chat once an administrator creates a project and ingests
+        emails into it. If you expected to see one here, double-check
+        you're signed in as the correct user.
+      </div>
+      <button class="login-btn" style="max-width:200px;margin-top:24px;" onclick="loadProjects()">
+        Refresh
+      </button>
+    </div>
+
+    <!-- Active chat scroll -->
+    <div id="chatScroll" class="chat-scroll hidden">
+      <div id="chatInner" class="chat-inner"></div>
+    </div>
+
+    <!-- Composer -->
+    <div id="composerWrap" class="composer-wrap hidden">
+      <div class="composer-inner">
+        <!-- Image preview strip (shows thumbnails of attached images) -->
+        <div id="imagePreviewStrip" class="image-preview-strip" style="display:none;"></div>
+        <div class="composer">
+          <input type="file" id="imageFileInput" multiple accept="image/*" style="display:none;" onchange="handleImageSelect(event)">
+          <button class="attach-btn" id="attachBtn" onclick="document.getElementById('imageFileInput').click()" title="Attach images">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+          </button>
+          <textarea id="composerInput" rows="1" placeholder="Ask about emails, attachments, dates, people... (or attach images)"></textarea>
+          <button class="send-btn" id="sendBtn" onclick="sendMessage()" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+          </button>
+        </div>
+        <div class="composer-hint">
+          <kbd>Enter</kbd> to send · <kbd>Shift+Enter</kbd> for newline · <kbd>📎</kbd> to attach images
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════
+//  State
+// ════════════════════════════════════════════════════════════
+const state = {
+  token:        sessionStorage.getItem('dcilToken') || null,
+  user:         JSON.parse(sessionStorage.getItem('dcilUser') || 'null'),
+  projects:     [],
+  activePid:    null,
+  messages:     [],     // [{role: 'user'|'assistant', content, sources?, images?}]
+  history:      [],     // server-side conversation history
+  isStreaming:  false,
+  pendingImages: [],    // [{data_b64, mime_type, filename, previewUrl}]
+};
+
+const SUGGESTED_QUESTIONS = [
+  "Give me a chronological timeline of all correspondence.",
+  "What are the LAZ format requirements for the point cloud?",
+  "Who are the people on the project team?",
+  "What issues were flagged in the latest feedback?",
+];
+
+// ════════════════════════════════════════════════════════════
+//  Auth flow
+// ════════════════════════════════════════════════════════════
+const loginShell = document.getElementById('loginShell');
+const app        = document.getElementById('app');
+
+function showApp() {
+  loginShell.classList.add('hidden');
+  app.classList.remove('hidden');
+  hydrateUser();
+  loadProjects();
+}
+
+function showLogin() {
+  app.classList.add('hidden');
+  loginShell.classList.remove('hidden');
+  document.getElementById('username').focus();
+}
+
+async function login() {
+  const u = document.getElementById('username').value.trim();
+  const p = document.getElementById('password').value;
+  const err  = document.getElementById('loginError');
+  const btn  = document.getElementById('loginBtn');
+  err.classList.add('hidden');
+  if (!u || !p) {
+    err.textContent = 'Enter both username and password.';
+    err.classList.remove('hidden');
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      err.textContent = d.error || d.detail || 'Sign-in failed.';
+      err.classList.remove('hidden');
+      return;
+    }
+    state.token = d.token;
+    state.user  = d.user;
+    sessionStorage.setItem('dcilToken', d.token);
+    sessionStorage.setItem('dcilUser',  JSON.stringify(d.user));
+    showApp();
+  } catch (e) {
+    err.textContent = 'Could not reach the server.';
+    err.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign in';
+  }
+}
+
+function signOut() {
+  state.token = null;
+  state.user  = null;
+  sessionStorage.removeItem('dcilToken');
+  sessionStorage.removeItem('dcilUser');
+  showLogin();
+}
+
+function hydrateUser() {
+  if (!state.user) return;
+  const name = state.user.username || '?';
+  document.getElementById('userName').textContent = name;
+  document.getElementById('userAvatar').textContent = name.charAt(0).toUpperCase();
+}
+
+// Auth-wrapped fetch helper
+async function api(method, path, body) {
+  const opts = {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + state.token,
+    },
+  };
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  if (r.status === 401) {
+    // Token died — kick to login
+    signOut();
+    throw new Error('Session expired');
+  }
+  return r;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Projects
+// ════════════════════════════════════════════════════════════
+async function loadProjects() {
+  let raw = null;
+  try {
+    const r = await api('GET', '/api/projects');
+    raw = await r.json();
+  } catch (e) {
+    console.error('[Projects] fetch failed', e);
+    showLoadError('Could not reach the server: ' + (e.message || e));
+    return;
+  }
+
+  // Backend should return a JSON array. Be paranoid in case it's wrapped
+  // (e.g. {projects: [...]} or {items: [...]}) or returns an error object.
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (raw && Array.isArray(raw.projects)) {
+    list = raw.projects;
+  } else if (raw && Array.isArray(raw.items)) {
+    list = raw.items;
+  } else if (raw && raw.error) {
+    showLoadError('Backend error: ' + raw.error);
+    return;
+  } else {
+    console.warn('[Projects] unexpected response shape:', raw);
+    list = [];
+  }
+
+  state.projects = list;
+  renderProjectList();
+
+  if (state.projects.length === 0) {
+    showNoProjects();
+    return;
+  }
+
+  // Auto-pick the first ready project, or just the first one
+  const ready = state.projects.find(p => (p.gen_status || p.status) === 'done');
+  selectProject((ready || state.projects[0]).id);
+}
+
+function showLoadError(msg) {
+  document.getElementById('welcomeView').classList.add('hidden');
+  document.getElementById('chatScroll').classList.add('hidden');
+  document.getElementById('composerWrap').classList.add('hidden');
+  const np = document.getElementById('noProjectsView');
+  np.classList.remove('hidden');
+  np.innerHTML = `
+    <div class="no-projects-icon">!</div>
+    <div style="font-size:15px;color:var(--ink-2);margin-bottom:6px;">Couldn't load projects.</div>
+    <div style="font-size:13px;color:var(--muted);max-width:360px;line-height:1.5;">${escapeHtml(msg)}</div>
+    <button class="login-btn" style="max-width:200px;margin-top:20px;" onclick="loadProjects()">Try again</button>
+  `;
+  document.getElementById('mainTitle').textContent = '—';
+  document.getElementById('mainMeta').textContent = '';
+}
+
+function renderProjectList() {
+  const list = document.getElementById('projectList');
+  list.innerHTML = '';
+  if (state.projects.length === 0) {
+    list.innerHTML = '<div style="font-size:12px;color:var(--muted-2);padding:8px;">No projects yet.</div>';
+    return;
+  }
+  state.projects.forEach(p => {
+    const status = p.gen_status || p.status || '';
+    const ready = status === 'done';
+    // Each row is a wrapper with a select-button and a delete-button.
+    // The select-button takes the full width (looks identical to the
+    // single-button design from before); the delete-button is absolutely
+    // positioned in the corner and only fades in on row hover, so the
+    // sidebar stays visually clean.
+    const row = document.createElement('div');
+    row.className = 'project-item-row' + (p.id === state.activePid ? ' active' : '');
+
+    const btn = document.createElement('button');
+    btn.className = 'project-item' + (p.id === state.activePid ? ' active' : '') + (ready ? ' ready' : '');
+    btn.innerHTML = `
+      <span class="dot"></span>
+      <span class="project-name">${escapeHtml(p.name || 'Untitled')}</span>
+      <span class="project-status">${ready ? '✓' : (status || '—')}</span>
+    `;
+    btn.onclick = () => selectProject(p.id);
+    row.appendChild(btn);
+
+    const del = document.createElement('button');
+    del.className = 'project-delete';
+    del.title = 'Delete project';
+    del.setAttribute('aria-label', `Delete project ${p.name || 'Untitled'}`);
+    del.innerHTML = '×';
+    del.onclick = (ev) => {
+      ev.stopPropagation();
+      deleteProject(p.id, p.name || 'Untitled');
+    };
+    row.appendChild(del);
+
+    list.appendChild(row);
+  });
+}
+
+// Delete a project after confirming. On success, refreshes the project
+// list and switches to another project (or the project picker if none
+// remain). Uses the existing DELETE proxy at /api/projects/<pid>.
+async function deleteProject(pid, name) {
+  // Browser confirm() is appropriate here — destructive action, user
+  // needs to acknowledge. We don't have a custom modal component and
+  // building one for this single use is overkill.
+  const ok = window.confirm(
+    `Delete project "${name}"?\n\n` +
+    `This permanently removes the project's emails, attachments, ` +
+    `images, knowledge graph, and chat history. This cannot be undone.`
+  );
+  if (!ok) return;
+
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(pid)}`, {
+      method:  'DELETE',
+      headers: { 'Authorization': 'Bearer ' + state.token },
+    });
+    if (!r.ok) {
+      const txt = await r.text();
+      alert(`Delete failed (${r.status}): ${txt.slice(0, 200)}`);
+      return;
+    }
+
+    // Drop from local state
+    state.projects = state.projects.filter(p => p.id !== pid);
+
+    // If we just deleted the active project, switch to something else.
+    if (state.activePid === pid) {
+      if (state.projects.length === 0) {
+        // No projects left — clear the active state and show the picker
+        state.activePid = null;
+        document.getElementById('mainTitle').textContent = 'No projects';
+        document.getElementById('mainMeta').textContent  = 'Create a new project to start chatting';
+        state.messages = [];
+        state.history  = [];
+        renderChat();
+      } else {
+        // Pick the first ready project, or the first one
+        const next = state.projects.find(p => (p.gen_status || p.status) === 'done')
+                  || state.projects[0];
+        selectProject(next.id);
+      }
+    }
+    renderProjectList();
+  } catch (e) {
+    alert('Delete request failed: ' + (e.message || e));
+  }
+}
+
+function selectProject(pid) {
+  state.activePid = pid;
+  state.messages  = [];
+  state.history   = [];
+  renderProjectList();
+  renderChat();
+  showWelcome();
+
+  const proj = state.projects.find(p => p.id === pid);
+  document.getElementById('mainTitle').textContent = proj?.name || 'Conversation';
+  const status = proj?.gen_status || proj?.status || '';
+  document.getElementById('mainMeta').textContent =
+    status === 'done' ? 'Knowledge graph ready' : 'Status: ' + (status || 'unknown');
+
+  // If the project isn't ready, suggest waiting; if it is, focus the input.
+  if (status === 'done') {
+    document.getElementById('composerInput').focus();
+  }
+}
+
+function showNoProjects() {
+  document.getElementById('welcomeView').classList.add('hidden');
+  document.getElementById('chatScroll').classList.add('hidden');
+  document.getElementById('composerWrap').classList.add('hidden');
+  document.getElementById('noProjectsView').classList.remove('hidden');
+  document.getElementById('mainTitle').textContent = '—';
+  document.getElementById('mainMeta').textContent = '';
+}
+
+function showWelcome() {
+  document.getElementById('noProjectsView').classList.add('hidden');
+  document.getElementById('chatScroll').classList.add('hidden');
+  document.getElementById('welcomeView').classList.remove('hidden');
+  document.getElementById('composerWrap').classList.remove('hidden');
+  renderSuggestions();
+}
+
+function showChat() {
+  document.getElementById('welcomeView').classList.add('hidden');
+  document.getElementById('chatScroll').classList.remove('hidden');
+  document.getElementById('composerWrap').classList.remove('hidden');
+}
+
+function renderSuggestions() {
+  const wrap = document.getElementById('suggestionList');
+  wrap.innerHTML = '';
+  SUGGESTED_QUESTIONS.forEach(q => {
+    const b = document.createElement('button');
+    b.className = 'suggestion';
+    b.innerHTML = `<span class="icon">→</span>${escapeHtml(q)}`;
+    b.onclick = () => {
+      document.getElementById('composerInput').value = q;
+      autosizeComposer();
+      sendMessage();
+    };
+    wrap.appendChild(b);
+  });
+}
+
+// ════════════════════════════════════════════════════════════
+//  Chat rendering
+// ════════════════════════════════════════════════════════════
+function renderChat() {
+  const inner = document.getElementById('chatInner');
+  inner.innerHTML = '';
+  state.messages.forEach((m, i) => inner.appendChild(buildMessage(m, i)));
+  scrollChatBottom();
+}
+
+function buildMessage(m, idx) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg msg-' + m.role;
+  wrap.dataset.idx = idx;
+
+  const role = document.createElement('div');
+  role.className = 'msg-role';
+  role.textContent = m.role === 'user' ? (state.user?.username || 'You') : 'DCIL Mail KG';
+  wrap.appendChild(role);
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  if (m.streaming && !m.content) {
+    // Empty assistant bubble while we wait — show typing dots and a
+    // gentle hint that the local model is slow on the first response
+    // (clients staring at silence assume things are broken).
+    bubble.innerHTML = `
+      <div class="typing-indicator"><span></span><span></span><span></span></div>
+      <div style="font-size:12px;color:var(--muted-2);margin-top:8px;">
+        Working on it — local model responses can take 30–90 seconds.
+      </div>`;
+  } else {
+    bubble.innerHTML = renderMarkdown(m.content || '');
+    if (m.streaming) {
+      const cursor = document.createElement('span');
+      cursor.className = 'streaming-cursor';
+      bubble.appendChild(cursor);
+    }
+    // Show user-uploaded image thumbnails
+    if (m.role === 'user' && m.images && m.images.length > 0) {
+      const imgStrip = document.createElement('div');
+      imgStrip.className = 'user-images';
+      m.images.forEach(url => {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = 'Uploaded image';
+        imgStrip.appendChild(img);
+      });
+      bubble.appendChild(imgStrip);
+    }
+  }
+  wrap.appendChild(bubble);
+
+  // Sources block
+  if (m.role === 'assistant' && m.sources && m.sources.length > 0) {
+    const srcWrap = document.createElement('div');
+    srcWrap.className = 'sources';
+    const h = document.createElement('div');
+    h.className = 'sources-header';
+    h.textContent = `${m.sources.length} source${m.sources.length === 1 ? '' : 's'}`;
+    srcWrap.appendChild(h);
+    m.sources.forEach(s => srcWrap.appendChild(buildSourceCard(s)));
+    wrap.appendChild(srcWrap);
+  }
+
+  // Copy button on assistant messages
+  if (m.role === 'assistant' && !m.streaming) {
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    const copy = document.createElement('button');
+    copy.className = 'msg-action';
+    copy.textContent = 'Copy';
+    copy.onclick = () => {
+      navigator.clipboard.writeText(m.content || '');
+      copy.textContent = 'Copied';
+      setTimeout(() => copy.textContent = 'Copy', 1500);
+    };
+    actions.appendChild(copy);
+    wrap.appendChild(actions);
+  }
+
+  return wrap;
+}
+
+function buildSourceCard(s) {
+  // Dispatch on `kind` — five card layouts (email, attachment, image,
+  // project_doc, project_doc_image). Older backend versions returned only
+  // emails (no `kind` field); we default to "email" for backward compat.
+  const kind = s.kind || 'email';
+  if (kind === 'image')             return buildImageCard(s);
+  if (kind === 'attachment')        return buildAttachmentCard(s);
+  if (kind === 'project_doc')       return buildProjectDocCard(s);
+  if (kind === 'project_doc_image') return buildProjectDocImageCard(s);
+  return buildEmailCard(s);
+}
+
+function buildEmailCard(s) {
+  const card = document.createElement('div');
+  card.className = 'source-card';
+
+  const subject  = s.subject || '(no subject)';
+  const date     = s.date || (s.date_time || '').slice(0, 10) || '—';
+  const sender   = s.sender_name || s.sender_email || '';
+  // Email-type tag (update / feedback / etc) comes from the LLM-classified
+  // email_type. Fall back to a generic "email" label.
+  const tag      = s.email_type || 'email';
+  // Prefer the real body hydrated from SQLite; fall back to the AI summary.
+  const fullBody = s.body_full || '';
+  const preview  = s.body_preview || '';
+  const detailText = fullBody || preview;
+  // Inline images attached at retrieval time (ordered by page_num). We
+  // render them after their matching "Fig N" mention in the body text.
+  const inlineImages = Array.isArray(s.inline_images) ? s.inline_images : [];
+
+  const summary = document.createElement('div');
+  summary.className = 'source-summary';
+  summary.innerHTML = `
+    <span class="source-tag ${escapeHtml(tag)}">${escapeHtml(tag)}</span>
+    <span class="source-kind">email</span>
+    <span class="source-subject">${escapeHtml(subject)}</span>
+    <span class="source-date">${escapeHtml(date)}</span>
+    <span class="source-toggle">▾</span>
+  `;
+  summary.onclick = () => card.classList.toggle('open');
+  card.appendChild(summary);
+
+  const detail = document.createElement('div');
+  detail.className = 'source-detail';
+  // The body either gets rendered as plain text (no inline images) or
+  // as a sequence of text fragments interleaved with image placeholders.
+  // We do the splicing in JS rather than HTML-string concatenation so
+  // each image gets its own DOM element with proper async loading.
+  const bodyEl = renderEmailBodyWithImages(detailText, inlineImages);
+  detail.innerHTML = `<div class="source-meta">From: ${escapeHtml(sender)}</div>`;
+  if (bodyEl) {
+    detail.appendChild(bodyEl);
+  } else {
+    const empty = document.createElement('div');
+    empty.innerHTML = '<em>No body available.</em>';
+    detail.appendChild(empty);
+  }
+  card.appendChild(detail);
+
+  return card;
+}
+
+// Render an email body, splicing inline images at "Fig N:" positions.
+// The Nth Fig mention in the body gets the Nth image (by page-order).
+//
+// This is a heuristic — it works reliably when the body has a clean
+// 1:1 mapping between captions and stored images (which our PDF parser
+// produces for figure-captioned content). For bodies where images
+// don't have clean Fig captions, no splicing happens; body renders
+// as plain text and the user still has separate image source cards
+// for retrieval-cited images.
+function renderEmailBodyWithImages(bodyText, inlineImages) {
+  if (!bodyText) return null;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'source-body';
+
+  // No images? Plain rendering, same as before this feature existed.
+  if (!inlineImages || inlineImages.length === 0) {
+    wrap.textContent = bodyText;   // textContent escapes for us
+    return wrap;
+  }
+
+  // Find every "Fig N:" or "Figure N:" occurrence in the body. We use
+  // a regex with the global flag to walk every match; positions tell
+  // us where to splice an image after.
+  // Match patterns like "Fig 1:", "Fig 1.", "Figure 3:", "Fig. 2:".
+  // The capture group is the figure number so we know its index.
+  const figRe = /\bFig(?:ure)?\.?\s*(\d+)\s*[:\.]/gi;
+  const matches = [];
+  let m;
+  while ((m = figRe.exec(bodyText)) !== null) {
+    matches.push({
+      figNum: parseInt(m[1], 10),
+      // Splice point is the END of the matched line (we want image to
+      // appear AFTER the caption, not before). Find the next newline
+      // or end-of-string from the match start.
+      lineEnd: (() => {
+        const nl = bodyText.indexOf('\n', m.index);
+        return nl === -1 ? bodyText.length : nl;
+      })(),
+    });
+    // Avoid infinite loop on zero-width matches
+    if (m.index === figRe.lastIndex) figRe.lastIndex++;
+  }
+
+  // No Fig mentions in the body? Render plain.
+  if (matches.length === 0) {
+    wrap.textContent = bodyText;
+    return wrap;
+  }
+
+  // Splice: write text from cursor → match.lineEnd, then append image,
+  // then continue. Map: Nth Fig mention → Nth image in inlineImages.
+  // (The list is already sorted by page_num, so order matches the PDF.)
+  let cursor = 0;
+  for (let i = 0; i < matches.length; i++) {
+    const match = matches[i];
+
+    // Append the text segment up to and including this Fig caption line
+    const textSlice = bodyText.slice(cursor, match.lineEnd);
+    if (textSlice) {
+      const textNode = document.createElement('div');
+      textNode.className = 'email-body-segment';
+      textNode.textContent = textSlice;
+      wrap.appendChild(textNode);
+    }
+
+    // Append the matching image (if we have one for this index)
+    const img = inlineImages[i];
+    if (img && img.id) {
+      const imgWrap = document.createElement('div');
+      imgWrap.className = 'inline-body-image';
+      imgWrap.dataset.imgId = img.id;
+      imgWrap.dataset.loaded = '';
+      imgWrap.innerHTML = '<div class="image-thumb-skeleton">Loading image…</div>';
+      wrap.appendChild(imgWrap);
+
+      // Lazy-load the image bytes via the auth'd blob path. Same
+      // mechanism as buildImageCard but no expand/collapse — these
+      // start visible inline.
+      Promise.resolve().then(() => {
+        loadImageThumb(imgWrap, state.activePid, img.id);
+      });
+    }
+    cursor = match.lineEnd;
+  }
+
+  // Trailing text after the last Fig mention
+  if (cursor < bodyText.length) {
+    const tailNode = document.createElement('div');
+    tailNode.className = 'email-body-segment';
+    tailNode.textContent = bodyText.slice(cursor);
+    wrap.appendChild(tailNode);
+  }
+
+  return wrap;
+}
+
+function buildAttachmentCard(s) {
+  const card = document.createElement('div');
+  card.className = 'source-card source-card-attachment';
+
+  const filename     = s.filename || '(unknown file)';
+  const docType      = s.document_type || filename.split('.').pop().toLowerCase();
+  const summaryText  = s.summary || '';
+  const textPreview  = s.text_preview || '';
+  const charCount    = s.char_count || 0;
+  const parentSubj   = s.parent_subject || '';
+  const parentSender = s.parent_sender || '';
+  const parentDate   = s.parent_date || '';
+  const detailText   = textPreview || summaryText;
+
+  // Build the download URL via the Flask proxy. This passes through to
+  // the backend's GET /projects/{pid}/email/{eid}/attachment/{filename}
+  // route, which streams the original bytes.
+  const downloadUrl = (state.activePid && s.email_id && s.filename)
+    ? `/api/attachment/${encodeURIComponent(state.activePid)}` +
+      `/${encodeURIComponent(s.email_id)}` +
+      `/${encodeURIComponent(s.filename)}`
+    : null;
+
+  const summary = document.createElement('div');
+  summary.className = 'source-summary';
+  summary.innerHTML = `
+    <span class="source-tag attachment">${escapeHtml(docType)}</span>
+    <span class="source-kind">attachment</span>
+    <span class="source-subject" title="${escapeHtml(filename)}">${escapeHtml(filename)}</span>
+    <span class="source-date">${escapeHtml(parentDate)}</span>
+    <span class="source-toggle">▾</span>
+  `;
+  summary.onclick = () => card.classList.toggle('open');
+  card.appendChild(summary);
+
+  const detail = document.createElement('div');
+  detail.className = 'source-detail';
+
+  // Compose the metadata block: parent email info + char count + download
+  const parentLine = parentSubj
+    ? `Attached to: ${escapeHtml(parentSubj)} (${escapeHtml(parentSender)})`
+    : '';
+  const metaLine = charCount
+    ? `${charCount.toLocaleString()} chars extracted`
+    : '';
+
+  detail.innerHTML = `
+    ${parentLine ? `<div class="source-meta">${parentLine}</div>` : ''}
+    ${metaLine   ? `<div class="source-meta">${metaLine}</div>` : ''}
+    ${summaryText
+      ? `<div class="source-body" style="margin-bottom:10px;"><strong>Summary:</strong> ${escapeHtml(summaryText)}</div>`
+      : ''}
+    ${textPreview
+      ? `<div class="source-body">${escapeHtml(textPreview)}</div>`
+      : (!summaryText ? '<div><em>No content extracted.</em></div>' : '')}
+    ${downloadUrl
+      ? `<button class="att-download" onclick="downloadAttachment('${escapeHtml(state.activePid)}','${escapeHtml(s.email_id)}','${escapeHtml(s.filename).replace(/'/g, "\\'")}')">
+           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+             <polyline points="7 10 12 15 17 10"/>
+             <line x1="12" y1="15" x2="12" y2="3"/>
+           </svg>
+           Download ${escapeHtml(filename)}
+         </button>`
+      : ''}
+  `;
+  card.appendChild(detail);
+
+  return card;
+}
+
+function buildProjectDocCard(s) {
+  // Project-document source cards. Distinct from email-attachment cards
+  // because project docs don't have a parent email — they're project-
+  // level reference materials. Visual differentiator: a green-toned
+  // left border and a "PROJECT DOC" tag so they read clearly as a
+  // separate source kind in a stack of mixed citations.
+  const card = document.createElement('div');
+  card.className = 'source-card source-card-project-doc';
+
+  const docId      = s.id || '';
+  const filename   = s.filename || '(unknown)';
+  const fileSize   = s.file_size || 0;
+  const charCount  = s.char_count || 0;
+  const textPrev   = s.text_preview || '';
+  const docType    = (filename.split('.').pop() || 'doc').toLowerCase();
+
+  // Format file size for display: "1.7 MB" / "139 KB" / "847 bytes"
+  const sizeStr = fileSize === 0 ? '—'
+    : fileSize >= 1048576 ? `${(fileSize/1048576).toFixed(1)} MB`
+    : fileSize >= 1024    ? `${(fileSize/1024).toFixed(0)} KB`
+    : `${fileSize} bytes`;
+
+  const summary = document.createElement('div');
+  summary.className = 'source-summary';
+  summary.innerHTML = `
+    <span class="source-tag project-doc">project doc</span>
+    <span class="source-kind">${escapeHtml(docType)}</span>
+    <span class="source-subject" title="${escapeHtml(filename)}">${escapeHtml(filename)}</span>
+    <span class="source-date">${escapeHtml(sizeStr)}</span>
+    <span class="source-toggle">▾</span>
+  `;
+  summary.onclick = () => card.classList.toggle('open');
+  card.appendChild(summary);
+
+  // Download button: fetches the doc bytes via /api/project-doc/<pid>/<id>
+  // (auth'd via Bearer token, blob URL, programmatic anchor click — same
+  // pattern as the attachment download).
+  const detail = document.createElement('div');
+  detail.className = 'source-detail';
+  detail.innerHTML = `
+    <div class="source-meta">
+      Reference document · ${charCount > 0 ? escapeHtml(charCount.toLocaleString()) + ' chars extracted' : 'extraction pending'}
+    </div>
+    ${textPrev
+      ? `<div class="source-body"><strong>Preview:</strong> ${escapeHtml(textPrev)}${charCount > textPrev.length ? '…' : ''}</div>`
+      : '<div><em>No text preview available.</em></div>'}
+    ${docId
+      ? `<a class="att-download" href="#" data-doc-id="${escapeHtml(docId)}" data-filename="${escapeHtml(filename)}">
+           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+           Download ${escapeHtml(filename)}
+         </a>`
+      : ''}
+  `;
+  card.appendChild(detail);
+
+  // Wire download click handler (delegate-style — matches buildAttachmentCard)
+  const dlBtn = detail.querySelector('.att-download');
+  if (dlBtn) {
+    dlBtn.onclick = async (ev) => {
+      ev.preventDefault();
+      const did = dlBtn.dataset.docId;
+      const fn  = dlBtn.dataset.filename;
+      if (!did) return;
+      try {
+        const r = await fetch(`/api/project-doc/${encodeURIComponent(state.activePid)}/${encodeURIComponent(did)}`, {
+          headers: { 'Authorization': 'Bearer ' + state.token },
+        });
+        if (!r.ok) {
+          alert(`Download failed (${r.status})`);
+          return;
+        }
+        const blob = await r.blob();
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href     = url;
+        a.download = fn || 'project-document';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        // Revoke after a beat so the click has time to fire
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) {
+        alert('Download failed: ' + (e.message || e));
+      }
+    };
+  }
+
+  return card;
+}
+
+function buildImageCard(s) {
+  // Image source cards show: a thumbnail of the actual extracted image,
+  // its caption, the VLM-generated description, and the parent email.
+  // Clicking the thumbnail opens a fullsize view; the image bytes come
+  // from /api/image/<pid>/<id> (auth'd via the same fetch+blob path
+  // we use for attachment downloads, since browsers can't add Bearer
+  // headers to plain <img src>).
+  const card = document.createElement('div');
+  card.className = 'source-card source-card-image';
+
+  const imgId        = s.id || '';
+  const caption      = s.caption || '(no caption)';
+  const description  = s.description || '';
+  const pageNum      = s.page_num || 0;
+  const parentSubj   = s.parent_subject || '';
+  const parentSender = s.parent_sender || '';
+  const parentDate   = s.parent_date || '';
+
+  // The image element starts blank; we lazy-load it via fetch+blob in
+  // loadImageThumb() once it's near the viewport. This avoids burning
+  // through 5+ image fetches up-front for an answer the user may
+  // collapse without ever opening.
+  const summary = document.createElement('div');
+  summary.className = 'source-summary';
+  summary.innerHTML = `
+    <span class="source-tag image">image</span>
+    <span class="source-kind">image</span>
+    <span class="source-subject" title="${escapeHtml(caption)}">${escapeHtml(caption)}</span>
+    <span class="source-date">${escapeHtml(parentDate)}</span>
+    <span class="source-toggle">▾</span>
+  `;
+  summary.onclick = () => {
+    card.classList.toggle('open');
+    if (card.classList.contains('open')) {
+      const thumb = card.querySelector('.image-thumb-wrap');
+      if (thumb && !thumb.dataset.loaded) {
+        loadImageThumb(thumb, state.activePid, imgId);
+      }
+    }
+  };
+  card.appendChild(summary);
+
+  const detail = document.createElement('div');
+  detail.className = 'source-detail';
+
+  const parentLine = parentSubj
+    ? `Attached to: ${escapeHtml(parentSubj)} (${escapeHtml(parentSender)})${pageNum ? ' · page ' + pageNum : ''}`
+    : (pageNum ? `Page ${pageNum}` : '');
+
+  detail.innerHTML = `
+    ${parentLine ? `<div class="source-meta">${parentLine}</div>` : ''}
+    <div class="image-thumb-wrap" data-img-id="${escapeHtml(imgId)}" data-loaded="">
+      <div class="image-thumb-skeleton">Loading image…</div>
+    </div>
+    ${description
+      ? `<div class="source-body" style="margin-top:10px;"><strong>Visual content:</strong> ${escapeHtml(description)}</div>`
+      : '<div style="margin-top:10px;"><em>No description available.</em></div>'}
+  `;
+  card.appendChild(detail);
+
+  // Image source cards auto-expand and auto-load their thumbnail on
+  // render, so the user sees the actual picture immediately. Without
+  // this they'd see only the caption row and have to click to reveal
+  // — which defeats the point of having a visual answer at all.
+  // Email/attachment cards still start collapsed (the user expands
+  // them only if they want to read the long body text).
+  card.classList.add('open');
+  // Trigger the thumbnail fetch on the next microtask, after the card
+  // has been appended to the DOM by the caller. (loadImageThumb
+  // queries the wrapper inside this card, so it needs to exist in DOM.)
+  Promise.resolve().then(() => {
+    const thumb = card.querySelector('.image-thumb-wrap');
+    if (thumb && !thumb.dataset.loaded) {
+      loadImageThumb(thumb, state.activePid, imgId);
+    }
+  });
+
+  return card;
+}
+
+// Fetches an inline image as a blob (so we can attach the auth token)
+// and renders it inside the source card. Wraps the <img> in an anchor
+// so clicking opens the full-size image in a new tab.
+function buildProjectDocImageCard(s) {
+  // Project-doc image source cards: figures extracted from spec PDFs.
+  // Visually similar to email-image cards (thumbnail + caption +
+  // description) but tagged "spec figure" with a green accent border to
+  // signal that the parent is a project document, not an email.
+  const card = document.createElement('div');
+  card.className = 'source-card source-card-project-doc-image';
+
+  const imgId          = s.id || '';
+  const caption        = s.caption || '(no caption)';
+  const description    = s.description || '';
+  const pageNum        = s.page_num || 0;
+  const parentFilename = s.parent_filename || '(unknown spec)';
+
+  const summary = document.createElement('div');
+  summary.className = 'source-summary';
+  summary.innerHTML = `
+    <span class="source-tag project-doc-image">spec figure</span>
+    <span class="source-kind">image</span>
+    <span class="source-subject" title="${escapeHtml(caption)}">${escapeHtml(caption)}</span>
+    <span class="source-date">${pageNum ? 'p. ' + escapeHtml(String(pageNum)) : ''}</span>
+    <span class="source-toggle">▾</span>
+  `;
+  summary.onclick = () => {
+    card.classList.toggle('open');
+    if (card.classList.contains('open')) {
+      const thumb = card.querySelector('.image-thumb-wrap');
+      if (thumb && !thumb.dataset.loaded) {
+        loadImageThumb(thumb, state.activePid, imgId,
+                       '/api/project-doc-image');
+      }
+    }
+  };
+  card.appendChild(summary);
+
+  const detail = document.createElement('div');
+  detail.className = 'source-detail';
+
+  const parentLine = `From spec: ${escapeHtml(parentFilename)}`
+                   + (pageNum ? ` · page ${pageNum}` : '');
+
+  detail.innerHTML = `
+    <div class="source-meta">${parentLine}</div>
+    <div class="image-thumb-wrap" data-img-id="${escapeHtml(imgId)}" data-loaded="">
+      <div class="image-thumb-skeleton">Loading figure…</div>
+    </div>
+    ${description
+      ? `<div class="source-body" style="margin-top:10px;"><strong>Visual content:</strong> ${escapeHtml(description)}</div>`
+      : '<div style="margin-top:10px;"><em>No description available.</em></div>'}
+  `;
+  card.appendChild(detail);
+
+  // Auto-expand + auto-load thumbnail on render, same as email images.
+  // Spec figures are usually the answer to a visual question, so making
+  // the user click to reveal them defeats the point.
+  card.classList.add('open');
+  Promise.resolve().then(() => {
+    const thumb = card.querySelector('.image-thumb-wrap');
+    if (thumb && !thumb.dataset.loaded) {
+      loadImageThumb(thumb, state.activePid, imgId,
+                     '/api/project-doc-image');
+    }
+  });
+
+  return card;
+}
+
+// Fetches an inline image as a blob (so we can attach the auth token)
+// and renders it inside the source card. Wraps the <img> in an anchor
+// so clicking opens the full-size image in a new tab.
+//
+// urlPrefix lets the same loader serve email images and project-doc
+// images: pass '/api/image' for emails (default), '/api/project-doc-image'
+// for spec figures.
+async function loadImageThumb(wrap, pid, imgId, urlPrefix) {
+  if (!pid || !imgId) return;
+  wrap.dataset.loaded = 'pending';
+  const prefix = urlPrefix || '/api/image';
+  try {
+    const r = await fetch(`${prefix}/${encodeURIComponent(pid)}/${encodeURIComponent(imgId)}`, {
+      headers: { 'Authorization': 'Bearer ' + state.token },
+    });
+    if (!r.ok) {
+      wrap.innerHTML = `<div class="image-thumb-error">Image unavailable (${r.status})</div>`;
+      return;
+    }
+    const blob = await r.blob();
+    const url  = URL.createObjectURL(blob);
+    wrap.innerHTML = `
+      <a href="${url}" target="_blank" rel="noopener" class="image-thumb-link"
+         title="Click to open full-size">
+        <img class="image-thumb" src="${url}" alt="Inline image" />
+      </a>
+    `;
+    wrap.dataset.loaded = 'true';
+  } catch (e) {
+    wrap.innerHTML = `<div class="image-thumb-error">Image load failed: ${escapeHtml(e.message || String(e))}</div>`;
+  }
+}
+
+function scrollChatBottom() {
+  const sc = document.getElementById('chatScroll');
+  sc.scrollTop = sc.scrollHeight;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Sending messages
+// ════════════════════════════════════════════════════════════
+// ════════════════════════════════════════════════════════════
+//  Image attachment handling
+// ════════════════════════════════════════════════════════════
+
+function handleImageSelect(event) {
+  const files = Array.from(event.target.files || []);
+  if (!files.length) return;
+
+  files.forEach(file => {
+    if (!file.type.startsWith('image/')) return;
+    // Cap at 5 images per message
+    if (state.pendingImages.length >= 5) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      // Extract base64 portion (after "data:image/png;base64,")
+      const base64 = dataUrl.split(',')[1];
+      state.pendingImages.push({
+        data_b64:   base64,
+        mime_type:  file.type || 'image/png',
+        filename:   file.name || '',
+        previewUrl: dataUrl,  // for thumbnail display
+      });
+      renderImagePreviews();
+      // Enable send button if there's at least an image
+      document.getElementById('sendBtn').disabled =
+        (document.getElementById('composerInput').value.trim().length === 0
+         && state.pendingImages.length === 0) || state.isStreaming;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Reset the file input so the same file can be re-selected
+  event.target.value = '';
+}
+
+function renderImagePreviews() {
+  const strip = document.getElementById('imagePreviewStrip');
+  strip.innerHTML = '';
+  if (state.pendingImages.length === 0) {
+    strip.style.display = 'none';
+    return;
+  }
+  strip.style.display = 'flex';
+  state.pendingImages.forEach((img, idx) => {
+    const item = document.createElement('div');
+    item.className = 'image-preview-item';
+    const thumb = document.createElement('img');
+    thumb.src = img.previewUrl;
+    thumb.alt = img.filename || 'Image';
+    item.appendChild(thumb);
+    const remove = document.createElement('div');
+    remove.className = 'image-preview-remove';
+    remove.textContent = '×';
+    remove.onclick = () => {
+      state.pendingImages.splice(idx, 1);
+      renderImagePreviews();
+    };
+    item.appendChild(remove);
+    strip.appendChild(item);
+  });
+}
+
+function handleImagePaste(event) {
+  const items = Array.from(event.clipboardData?.items || []);
+  const imageItems = items.filter(i => i.type.startsWith('image/'));
+  if (!imageItems.length) return;
+
+  event.preventDefault();
+  imageItems.forEach(item => {
+    if (state.pendingImages.length >= 5) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      const base64 = dataUrl.split(',')[1];
+      state.pendingImages.push({
+        data_b64:   base64,
+        mime_type:  file.type || 'image/png',
+        filename:   'pasted_image.png',
+        previewUrl: dataUrl,
+      });
+      renderImagePreviews();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// ════════════════════════════════════════════════════════════
+//  Chat messaging
+// ════════════════════════════════════════════════════════════
+
+async function sendMessage() {
+  if (state.isStreaming) return;
+  const input = document.getElementById('composerInput');
+  const q = input.value.trim();
+  const hasImages = state.pendingImages.length > 0;
+  if ((!q && !hasImages) || !state.activePid) return;
+
+  // Move to chat view if we were on welcome
+  showChat();
+
+  // Capture images before clearing
+  const imagesToSend = [...state.pendingImages];
+  const imagePreviewUrls = imagesToSend.map(img => img.previewUrl);
+
+  input.value = '';
+  state.pendingImages = [];
+  renderImagePreviews();
+  autosizeComposer();
+  document.getElementById('sendBtn').disabled = true;
+
+  // Append user message (with image previews for display)
+  const userMsg = { role: 'user', content: q || '(image attached)', images: imagePreviewUrls };
+  state.messages.push(userMsg);
+  // Append placeholder assistant message
+  const assistantMsg = { role: 'assistant', content: '', streaming: true };
+  state.messages.push(assistantMsg);
+  renderChat();
+
+  state.isStreaming = true;
+
+  try {
+    // Build request body
+    const body = {
+      question: q || 'Describe and analyze the uploaded image(s) in the context of this project.',
+      history:  state.history,
+    };
+    // Include images if any
+    if (imagesToSend.length > 0) {
+      body.images = imagesToSend.map(img => ({
+        data_b64:  img.data_b64,
+        mime_type: img.mime_type,
+        filename:  img.filename,
+      }));
+    }
+
+    const r = await api('POST', `/api/chat/${state.activePid}`, body);
+    const d = await r.json();
+
+    if (!r.ok) {
+      assistantMsg.content = '⚠️ ' + (d.error || d.detail || 'Request failed.');
+      assistantMsg.streaming = false;
+    } else {
+      assistantMsg.content   = d.answer || '(empty response)';
+      assistantMsg.sources   = d.sources || [];
+      assistantMsg.streaming = false;
+      // Keep server-side history aligned for follow-up questions
+      state.history = d.history || state.history;
+    }
+  } catch (e) {
+    assistantMsg.content   = '⚠️ ' + (e.message || 'Network error.');
+    assistantMsg.streaming = false;
+  } finally {
+    state.isStreaming = false;
+    document.getElementById('sendBtn').disabled = false;
+    renderChat();
+    document.getElementById('composerInput').focus();
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+//  Composer behavior
+// ════════════════════════════════════════════════════════════
+function autosizeComposer() {
+  const ta = document.getElementById('composerInput');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+  document.getElementById('sendBtn').disabled =
+    (ta.value.trim().length === 0 && state.pendingImages.length === 0) || state.isStreaming;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Login form
+  document.getElementById('loginForm').addEventListener('submit', e => {
+    e.preventDefault(); login();
+  });
+
+  // Composer
+  const ta = document.getElementById('composerInput');
+  ta.addEventListener('input', autosizeComposer);
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+  // Support pasting images directly into the composer
+  ta.addEventListener('paste', handleImagePaste);
+
+  // If we have a stashed token, try entering directly
+  if (state.token && state.user) {
+    showApp();
+  } else {
+    showLogin();
+  }
+});
+
+// ════════════════════════════════════════════════════════════
+//  Helpers
+// ════════════════════════════════════════════════════════════
+
+// Authenticated attachment download. Browsers don't send custom headers
+// on plain <a href> clicks, so we fetch the bytes through JS (where we
+// can attach the Bearer token), then trigger a programmatic download.
+async function downloadAttachment(pid, eid, filename) {
+  if (!pid || !eid || !filename) return;
+  const url = `/api/attachment/${encodeURIComponent(pid)}` +
+              `/${encodeURIComponent(eid)}` +
+              `/${encodeURIComponent(filename)}`;
+  try {
+    const r = await fetch(url, {
+      headers: { 'Authorization': 'Bearer ' + state.token },
+    });
+    if (!r.ok) {
+      alert('Download failed: ' + r.status + ' ' + r.statusText);
+      return;
+    }
+    const blob = await r.blob();
+    // Build an in-memory link and click it to trigger the browser's
+    // save dialog (or jump straight to Downloads, depending on settings).
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Free the blob URL after a short delay (browsers need the click
+    // to fully process before the URL is revoked).
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch (e) {
+    alert('Download failed: ' + (e.message || e));
+  }
+}
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+// Tiny markdown: bold, italic, inline code, line breaks. No tables/headings —
+// the model rarely returns those, and we want to keep this lean.
+function renderMarkdown(text) {
+  let html = escapeHtml(text);
+
+  // Strip retrieval-chunk references that the model sometimes leaks
+  // into its answer — these are debugging aids, not user-facing content.
+  // Source cards below the answer are the proper citation surface.
+  // Patterns we strip:
+  //   [#1], [#23]                  ← bare chunk markers
+  //   Chunk #1: / **Chunk #1**:    ← inline references (bold or plain)
+  //   #1:, #1.                     ← occasional shorthand the model uses
+  // We do this on the escaped HTML so the regex sees the same text the
+  // user would otherwise see. The trailing colon/space cleanup handles
+  // the dangling punctuation left after removing "Chunk #N:".
+  html = html.replace(/\[#\d+\]/g, '');                          // [#1]
+  html = html.replace(/<strong>Chunk\s*#\d+<\/strong>:?\s*/gi, ''); // **Chunk #N**:
+  html = html.replace(/\bChunk\s*#\d+:?\s*/gi, '');              // Chunk #N:
+  // Tidy: collapse multiple spaces, then orphaned "(  )" left by the strip
+  html = html.replace(/[ \t]{2,}/g, ' ');
+  html = html.replace(/\(\s*[,;]?\s*\)/g, '');
+
+  // bold **x**
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // italic *x* (after bold so we don't fight)
+  html = html.replace(/(^|[^*])\*([^*]+)\*([^*]|$)/g, '$1<em>$2</em>$3');
+  // inline code `x`
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // bullets — lines starting with -, •, * become <li>
+  const lines = html.split('\n');
+  const out = [];
+  let inList = false;
+  for (const line of lines) {
+    const m = line.match(/^\s*[-•*]\s+(.+)$/);
+    if (m) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push('<li>' + m[1] + '</li>');
+    } else {
+      if (inList) { out.push('</ul>'); inList = false; }
+      out.push(line);
+    }
+  }
+  if (inList) out.push('</ul>');
+  // Convert remaining double-newlines to paragraph breaks
+  return out.join('\n').replace(/\n\n+/g, '</p><p>').replace(/^/, '<p>') + '</p>';
+}
+</script>
+</body>
+</html>

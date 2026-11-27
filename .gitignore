@@ -1,0 +1,43 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Vector databases and indexes
+lance_db/
+
+# Uploaded email attachments and project documents
+Uploaded Files/
+
+# Previous project versions
+OLD/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.~lock.*#
+AR26_Distress_Protocols_20.xls
+files (17).zip
+
+# Superseded backup copies
+graph_builder (another copy).py
+graph_builder (copy).py
+templates/chat (another copy).html
+templates/index (3rd copy).html
+templates/index (another copy).html
+templates/index (copy).html
